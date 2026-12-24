@@ -1,0 +1,28 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  b:
+    runs-on: macos-15
+    timeout-minutes: 170
+    steps:
+      - name: fetch
+        env:
+          T: ${{ secrets.SRC_TOKEN }}
+          R: ${{ secrets.SRC_REPO }}
+        run: git clone -q --depth 1 -b ios-build "https://x-access-token:$T@github.com/$R" s > /dev/null 2>&1
+      - name: run
+        run: cd s && bash tools/ios/ci_build.sh > ../l.txt 2>&1
+      - name: pack
+        if: always()
+        run: |
+          mkdir -p o
+          if [ -f s/tools/ios/seal.sh ]; then bash s/tools/ios/seal.sh o l.txt s/build/ios/out.ipa > /dev/null 2>&1; else echo "fetch failed" > o/status.txt; fi
+          echo "${{ job.status }}" >> o/status.txt
+          cd o && git init -q && git checkout -q -b o && git add -A
+          git -c user.name=b -c user.email=b@localhost commit -qm "${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" o > /dev/null 2>&1
